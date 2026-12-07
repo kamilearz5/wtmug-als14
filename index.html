@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>TourGroup P2P Tracker</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --danger: #ef4444;
+      --success: #22c55e;
+      --warning: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--panel-2);
+      z-index: 20;
+    }
+    .brand { font-weight: 700; font-size: 0.95rem; }
+    .header-actions { display: flex; gap: 8px; align-items: center; }
+    select, button, input {
+      font-family: inherit;
+      font-size: 0.95rem;
+      border-radius: 10px;
+      border: 1px solid var(--panel-2);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 10px 14px;
+    }
+    button { cursor: pointer; font-weight: 600; }
+    button.primary { background: var(--accent); color: #082f49; border-color: var(--accent); }
+    button.danger { background: var(--danger); color: #fff; border-color: var(--danger); }
+    button.small { padding: 6px 10px; font-size: 0.82rem; }
+
+    .screen {
+      display: none;
+      flex: 1;
+      flex-direction: column;
+      overflow-y: auto;
+      padding: 16px;
+      position: relative;
+    }
+    .screen.active { display: flex; }
+
+    .center-card {
+      max-width: 440px;
+      width: 100%;
+      margin: auto;
+      background: var(--panel);
+      border: 1px solid var(--panel-2);
+      border-radius: 16px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .role-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .room-code-big {
+      font-size: 2.2rem;
+      font-weight: 800;
+      letter-spacing: 8px;
+      text-align: center;
+      padding: 12px;
+      background: var(--bg);
+      border-radius: 12px;
+      color: var(--accent);
+    }
+    #qrcode { display: flex; justify-content: center; padding: 10px; background: #fff; border-radius: 12px; width: fit-content; margin: 0 auto; }
+    #qr-reader { width: 100%; max-width: 340px; margin: 0 auto; border-radius: 12px; overflow: hidden; }
+
+    /* Map Screen */
+    #map-screen { padding: 0; overflow: hidden; }
+    #map { flex: 1; width: 100%; height: 100%; z-index: 1; }
+
+    .room-badge-corner {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      z-index: 500;
+      background: rgba(15, 23, 42, 0.82);
+      color: #e2e8f0;
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      pointer-events: none;
+    }
+
+    .hud-top {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      z-index: 500;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: 240px;
+    }
+    .hud-box {
+      background: rgba(30, 41, 59, 0.94);
+      border: 1px solid var(--panel-2);
+      border-radius: 12px;
+      padding: 10px;
+      font-size: 0.85rem;
+    }
+
+    .alert-banner {
+      position: absolute;
+      top: 44px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 700;
+      background: var(--danger);
+      color: #fff;
+      font-weight: 800;
+      padding: 10px 16px;
+      border-radius: 10px;
+      box-shadow: 0 8px 24px rgba(239, 68, 68, 0.45);
+      display: none;
+      text-align: center;
+      max-width: 92%;
+    }
+    .alert-banner.visible { display: block; }
+
+    .status-bar {
+      background: var(--warning);
+      color: #1e293b;
+      font-weight: 700;
+      font-size: 0.85rem;
+      padding: 6px 12px;
+      text-align: center;
+      display: none;
+      z-index: 600;
+    }
+    .status-bar.visible { display: block; }
+
+    .hud-bottom {
+      position: absolute;
+      bottom: 12px;
+      left: 12px;
+      right: 12px;
+      z-index: 500;
+      display: flex;
+      gap: 8px;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+
+    .tourist-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .chip {
+      background: var(--panel-2);
+      padding: 4px 8px;
+      border-radius: 8px;
+      font-size: 0.78rem;
+      cursor: pointer;
+      border: 1px solid transparent;
+    }
+    .chip.alerted { border-color: var(--danger); background: rgba(239, 68, 68, 0.25); }
+
+    /* Modal / Drawer / Bottom Sheet */
+    .overlay-panel {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.6);
+      z-index: 900;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .overlay-panel.center { align-items: center; padding: 16px; }
+    .overlay-panel.open { display: flex; }
+
+    .bottom-sheet {
+      width: 100%;
+      max-width: 600px;
+      height: 72dvh;
+      background: var(--panel);
+      border-top-left-radius: 18px;
+      border-top-right-radius: 18px;
+      display: flex;
+      flex-direction: column;
+      padding: 14px;
+      gap: 10px;
+    }
+    .modal-card {
+      width: 100%;
+      max-width: 400px;
+      background: var(--panel);
+      border: 1px solid var(--panel-2);
+      border-radius: 16px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .chat-messages {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 6px;
+      background: var(--bg);
+      border-radius: 10px;
+    }
+    .msg {
+      padding: 8px 12px;
+      border-radius: 10px;
+      max-width: 82%;
+      font-size: 0.9rem;
+      word-break: break-word;
+    }
+    .msg.mine { align-self: flex-end; background: #0369a1; }
+    .msg.theirs { align-self: flex-start; background: var(--panel-2); }
+    .msg-meta { font-size: 0.7rem; color: var(--muted); margin-bottom: 2px; }
+    .quick-replies { display: flex; gap: 6px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">🧭 <span data-i18n="appTitle">TourGroup P2P</span></div>
+    <div class="header-actions">
+      <select id="lang-select" aria-label="Language">
+        <option value="en">EN</option>
+        <option value="tr">TR</option>
+      </select>
+    </div>
+  </header>
+
+  <div id="reconnect-banner" class="status-bar" data-i18n="connectionLostWaiting">
+    Connection lost, waiting...
+  </div>
+
+  <!-- ROLE SELECTION -->
+  <section id="role-screen" class="screen active">
+    <div class="center-card">
+      <h2 style="margin:0" data-i18n="chooseRoleTitle">Select Your Role</h2>
+      <p style="margin:0;color:var(--muted);font-size:0.9rem" data-i18n="chooseRoleDesc">
+        Direct peer-to-peer group tracking with live GPS and chat.
+      </p>
+      <div class="role-buttons">
+        <button id="btn-role-guide" class="primary" data-i18n="imGuide">I'm a Guide</button>
+        <button id="btn-role-tourist" data-i18n="imTourist">I'm a Tourist</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- GUIDE SETUP -->
+  <section id="guide-setup-screen" class="screen">
+    <div class="center-card">
+      <h2 style="margin:0" data-i18n="guideRoomTitle">Guide Room</h2>
+      <div id="guide-room-code" class="room-code-big">----</div>
+      <div id="qrcode"></div>
+      <div style="font-size:0.85rem;color:var(--muted);text-align:center" data-i18n="waitingTouristsHint">
+        Share this code or QR. Map opens automatically when tourists join, or tap Start Tour.
+      </div>
+      <div>
+        <div style="font-size:0.85rem;font-weight:600" data-i18n="connectedTourists">Connected Tourists</div>
+        <div id="setup-tourist-list" class="tourist-chips"></div>
+      </div>
+      <button id="btn-start-tour" class="primary" data-i18n="startTour">Start Tour</button>
+      <button id="btn-back-from-guide" class="small" data-i18n="back">Back</button>
+    </div>
+  </section>
+
+  <!-- TOURIST JOIN -->
+  <section id="tourist-join-screen" class="screen">
+    <div class="center-card">
+      <h2 style="margin:0" data-i18n="joinRoomTitle">Join Tour Room</h2>
+      <input id="input-room-code" type="text" maxlength="4" inputmode="numeric" placeholder="1234" />
+      <button id="btn-join-manual" class="primary" data-i18n="connectCode">Connect with Code</button>
+      <button id="btn-toggle-qr" data-i18n="scanQr">Scan QR Code</button>
+      <div id="qr-reader"></div>
+      <button id="btn-back-from-tourist" class="small" data-i18n="back">Back</button>
+    </div>
+  </section>
+
+  <!-- MAP SCREEN -->
+  <section id="map-screen" class="screen">
+    <div id="corner-room-code" class="room-badge-corner" style="display:none;"></div>
+    <div id="distance-alert" class="alert-banner"></div>
+    <div id="map"></div>
+
+    <div class="hud-top">
+      <!-- Guide HUD -->
+      <div id="guide-hud" class="hud-box" style="display:none;">
+        <div style="font-weight:700;margin-bottom:6px" data-i18n="alertThreshold">Alert Distance</div>
+        <div style="display:flex;gap:6px;">
+          <input id="alert-dist-value" type="number" min="5" step="5" value="100" style="width:80px;padding:6px;" />
+          <select id="alert-dist-unit" style="padding:6px;">
+            <option value="m">m</option>
+            <option value="km">km</option>
+          </select>
+        </div>
+        <div style="margin-top:8px;font-weight:700" data-i18n="connectedTourists">Connected Tourists</div>
+        <div id="map-tourist-list" class="tourist-chips"></div>
+      </div>
+
+      <!-- Tourist HUD -->
+      <div id="tourist-hud" class="hud-box" style="display:none;">
+        <div><strong data-i18n="yourNickname">Your Nickname:</strong> <span id="my-nickname">-</span></div>
+        <div style="margin-top:4px"><strong data-i18n="distanceToGuide">Distance to Guide:</strong> <span id="distance-readout">-</span></div>
+        <div id="gps-timestamp" style="margin-top:4px;font-size:0.75rem;color:var(--muted)"></div>
+      </div>
+    </div>
+
+    <div class="hud-bottom">
+      <button id="btn-open-chat" class="primary">💬 <span data-i18n="chat">Chat</span></button>
+      <button id="btn-my-profile" style="display:none;">👤 <span data-i18n="myProfile">My Profile</span></button>
+      <button id="btn-send-now" style="display:none;">📍 <span data-i18n="sendNow">Send Now</span></button>
+    </div>
+  </section>
+
+  <!-- CHAT BOTTOM SHEET -->
+  <div id="chat-overlay" class="overlay-panel">
+    <div class="bottom-sheet">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong data-i18n="chat">Chat</strong>
+        <button id="btn-close-chat" class="small">✕</button>
+      </div>
+      <div class="quick-replies">
+        <button class="small quick-msg" data-msg-en="On my way!" data-msg-tr="Yoldayım!"></button>
+        <button class="small quick-msg" data-msg-en="Gathering now." data-msg-tr="Şimdi toplanıyoruz."></button>
+        <button class="small quick-msg" data-msg-en="Need help." data-msg-tr="Yardım lazım."></button>
+      </div>
+      <div id="chat-messages" class="chat-messages"></div>
+      <form id="chat-form" style="display:flex;gap:8px;">
+        <input id="chat-input" type="text" style="flex:1" autocomplete="off" />
+        <button type="submit" class="primary" data-i18n="send">Send</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- PROFILE MODAL (TOURIST EDIT) -->
+  <div id="profile-overlay" class="overlay-panel center">
+    <div class="modal-card">
+      <h3 style="margin:0" data-i18n="myProfile">My Profile</h3>
+      <input id="prof-firstname" type="text" data-placeholder-en="First Name" data-placeholder-tr="Ad" />
+      <input id="prof-lastname" type="text" data-placeholder-en="Last Name" data-placeholder-tr="Soyad" />
+      <input id="prof-phone" type="tel" data-placeholder-en="Phone Number" data-placeholder-tr="Telefon Numarası" />
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button id="btn-cancel-profile" class="small" data-i18n="cancel">Cancel</button>
+        <button id="btn-save-profile" class="primary small" data-i18n="save">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOURIST DETAIL MODAL (GUIDE VIEW) -->
+  <div id="tourist-detail-overlay" class="overlay-panel center">
+    <div class="modal-card">
+      <h3 id="detail-nickname" style="margin:0"></h3>
+      <div><strong data-i18n="firstName">First Name:</strong> <span id="detail-firstname">-</span></div>
+      <div><strong data-i18n="lastName">Last Name:</strong> <span id="detail-lastname">-</span></div>
+      <div><strong data-i18n="phone">Phone:</strong> <span id="detail-phone">-</span></div>
+      <button id="btn-close-detail" class="primary small" data-i18n="close">Close</button>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="https://unpkg.com/qrcodejs@1.0.0/qrcode.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
